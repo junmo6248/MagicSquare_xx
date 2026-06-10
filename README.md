@@ -82,9 +82,100 @@ python -m pytest tests/test_validate_lines.py -v
 
 ---
 
+## 테스트 플랜
+
+[`docs/PRD.md` §7.1](docs/PRD.md) · Mom Test SC-1~3 ↔ FR-1~3에 대응하는 `validate_lines` RED 설계입니다.  
+**1 RED 묶음 = Test ID 1개.** GREEN·커밋도 동일 단위로 진행합니다.
+
+### C2C (FR → Test ID → Given / When / Then)
+
+| FR (인용) | To-Do | Test ID | Given | When | Then |
+|-----------|-------|---------|-------|------|------|
+| FR-3 / SC-3: 행·열=34·대각≠34 격자에서 조기 fail | 김민수 격자 회귀 | **T-LOGIC-003** | `KIM_MINSU_GRID` — 행·열 8선 합=34, D1=31, D2=31 (모두 검산 가능) | `validate_lines(KIM_MINSU_GRID)` | `status == "fail"`, `failed_lines == ["D1", "D2"]` |
+| FR-1 / SC-1: 8선-only 완료 금지 | 대각 미검산·미충족 → incomplete | **T-LOGIC-001** | `EIGHT_LINE_ONLY_GRID` — 행·열 8선=34, 대각에 `0`(검산 불가) | `validate_lines(EIGHT_LINE_ONLY_GRID)` | `status == "incomplete"`, `failed_lines == []` |
+| FR-2 / SC-2: 10선 검산·API 계약 | 10선 통과 → pass | **T-LOGIC-002** | `PASS_GRID` (`entity.py`) — 10선 모두 검산 가능·합=34 | `validate_lines(PASS_GRID)` | `status == "pass"`, `failed_lines == []` |
+
+**판정 우선순위 (Entity E-DOM-06):** 검산 가능 선 중 합≠34 → `fail` > 8선-only·대각 미충족 → `incomplete` > 10선=34 → `pass`
+
+### Track B 요약
+
+| Test ID | 대상 | Given → Then (요약) | Invariant | Expected RED Failure |
+|---------|------|---------------------|-----------|----------------------|
+| T-LOGIC-003 | `validate_lines` | 김민수 → `fail`, `{"D1","D2"}` | 합≠34인 검산 가능 선은 fail | `status`/`failed_lines` 불일치 |
+| T-LOGIC-001 | `validate_lines` | 8선-only → `incomplete`, `[]` | 8선-only 완료(pass) 금지 | `pass` 오반환 |
+| T-LOGIC-002 | `validate_lines` | `PASS_GRID` → `pass`, `[]` | `LINE_IDS` 10선·API 계약 | 계약 미충족 |
+
+### RED 묶음 순서 · 하네스
+
+| 항목 | 값 |
+|------|-----|
+| **실행 순서** | 1차 T-LOGIC-003 → 2차 T-LOGIC-001 → 3차 T-LOGIC-002 |
+| **테스트 파일** | `tests/test_validate_lines.py` |
+| **대상** | `validate_lines` (`src/validate_lines.py`) |
+| **import** | `entity`: `LINE_IDS`, `MAGIC`, `PASS_GRID` · `validate_lines`: `ValidateResult`, `validate_lines` |
+| **fixture** | `kim_minsu_grid`, `eight_line_only_grid` (`tests/conftest.py` 또는 테스트 모듈 상수) |
+| **pytest** | `python -m pytest tests/test_validate_lines.py -v` |
+
+### 참조 격자 (Given)
+
+**김민수 회귀 — `KIM_MINSU_GRID` (T-LOGIC-003)**
+
+```python
+KIM_MINSU_GRID = [
+    [1, 4, 16, 13],
+    [16, 6, 8, 4],
+    [16, 9, 8, 1],
+    [1, 15, 2, 16],
+]
+# 행·열 8선=34, D1=31, D2=31
+```
+
+**8선-only — `EIGHT_LINE_ONLY_GRID` (T-LOGIC-001)**
+
+```python
+EIGHT_LINE_ONLY_GRID = [
+    [16, 3, 2, 13],
+    [5, 10, 11, 8],
+    [9, 6, 7, 12],
+    [4, 15, 14, 0],  # 대각에 0 → D1 검산 불가
+]
+```
+
+**통과 기준 — `PASS_GRID` (T-LOGIC-002)** — `src/entity.py`에 정의, 10선 합=34.
+
+### 완료 판정 전 검산 선 고정
+
+각 Test ID는 아래 10선을 대상으로 판정함을 전제합니다.
+
+| 선 ID | 범위 |
+|-------|------|
+| R1~R4 | 행 4 |
+| C1~C4 | 열 4 |
+| D1, D2 | 대각 2 |
+
+`0`이 포함된 선은 검산하지 않습니다 (E-DOM-05).
+
+### Golden Master (GREEN 후)
+
+| Test ID | golden 파일 | 1행 | 2행 (선 인덱스) |
+|---------|-------------|-----|-----------------|
+| T-LOGIC-003 | `tests/golden/t-logic-003.approved.txt` | `fail` | `9,10,0,0,0,0` (D1=9, D2=10) |
+
+갱신: `UPDATE_GOLDEN=1` 로만. 수동 편집 금지.
+
+### ECB · Mock 점검
+
+| 항목 | Logic Track | 판정 |
+|------|-------------|------|
+| Domain Mock | `MAGIC`·선 정의 Mock 금지 | ❌ |
+| E001~E005 | Solver·GridUI 등 emit 금지 | ❌ |
+| assert 완화 | skip·xfail·try/except로 실패 숨기기 금지 | ❌ |
+
+---
+
 ## TDD · ARRR 워크플로
 
-Cursor에서 슬래시 명령만으로 Phase를 진행합니다. **1 RED 묶음 = Test ID 1개.**
+Cursor에서 슬래시 명령만으로 Phase를 진행합니다. 테스트 설계는 위 [테스트 플랜](#테스트-플랜)을 SSOT로 사용합니다.
 
 | 순서 | Command | Phase |
 |------|---------|-------|
@@ -95,14 +186,6 @@ Cursor에서 슬래시 명령만으로 Phase를 진행합니다. **1 RED 묶음 
 | 5 | `/golden-master` | GREEN — Approval Test |
 | 6 | `/refactor-smell` → `/refactor-safe` | REFACTOR |
 | — | `/export-session` | Report + Transcript Export |
-
-**RED 묶음 기본 순서**
-
-| Test ID | 시나리오 | 기대 |
-|---------|----------|------|
-| T-LOGIC-003 | 김민수 격자 (행·열=34, 대각=31) | `fail`, `D1`·`D2` |
-| T-LOGIC-001 | 8선-only (대각에 `0`) | `incomplete` |
-| T-LOGIC-002 | `PASS_GRID` | `pass` |
 
 Phase 규칙: RED는 `tests/`만, GREEN은 `src/` 최소 구현, assert 완화·skip·xfail 금지.
 
