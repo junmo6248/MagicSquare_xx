@@ -1,0 +1,41 @@
+# MagicSquare_xx — Cursor Rules (세션 3)
+
+## Entity (도메인)
+
+- 격자: 4×4. 셀 값은 0(빈칸) 또는 1~16(중복 없음, 완성 시 1~16 각 1회).
+- 마법상수 MAGIC = 34.
+- 10선 식별자: 행 R1~R4, 열 C1~C4, 대각 D1(↘), D2(↙).
+- 선 합: 해당 칸이 모두 0이 아닐 때만 계산. 0이 하나라도 있으면 그 선은 아직 검산 불가.
+- 김민수 사례(회귀 기준): 행·열 8선=34, D1·D2=31 → fail.
+
+## Control (검증·판정)
+
+- 핵심 API: `validate_lines(grid) -> dict`
+  - `status`: `"pass"` | `"fail"` | `"incomplete"`
+  - `failed_lines`: 합≠34인 선 ID 목록 (예: `["D1","D2"]`). pass·incomplete 시 `[]`.
+- 판정 규칙:
+  - 10선 모두 합=34 → `pass`
+  - 검산 가능한 선 중 합≠34 → `fail` (`failed_lines`에 해당 선)
+  - 행·열만 34이고 대각 미검산/미충족 → `incomplete` (8선-only 완료 금지)
+- 구현은 `src/validate_lines.py`에 둔다. Control은 Entity 규칙만 사용; UI·입력 파싱은 Boundary.
+
+## Boundary (테스트·계약)
+
+- 테스트: `tests/test_validate_lines.py`. 격자는 `list[list[int]]` 리터럴.
+- 반환 dict 키·값·선 ID 표기는 위 API와 동일해야 한다.
+- 완료 판정 전 검산 선 목록(행4·열4·대각2)을 테스트로 고정한다.
+
+## TDD (RED → GREEN → REFACTOR)
+
+- 한 번에 한 Phase. 답변 첫 줄: `Phase: RED` | `Phase: GREEN` | `Phase: REFACTOR`.
+- RED: `tests/`만 수정. 실패하는 테스트 추가. `src/` 변경 금지.
+- GREEN: 테스트를 통과시키는 최소 구현만 `src/`에 추가.
+- REFACTOR: 동작 유지하며 구조만 정리. 테스트 변경 최소.
+- 금지: assert 완화, `@pytest.mark.skip`, `xfail`, try/except로 테스트 숨기기.
+- RED에서 pytest 실패가 확인된 뒤에만 GREEN으로 넘어간다.
+
+## AI · Git
+
+- 사용자-facing 설명·주석·커밋 메시지 초안: 한국어.
+- `git commit` / `git push`는 사용자가 명시적으로 요청할 때만 수행한다.
+- 범위 밖(솔버, ECB 클래스 전체, Hook·Automation·Canvas): 이번 세션에서 구현하지 않는다.
